@@ -51,14 +51,38 @@ public class MongoUserProfileHistoryRepository : IUserProfileHistoryRepository
 
         if (doc is null)
             return null;
-        var userProfile = new UserProfileSnapshotResult
+        return ToResult(doc);
+    }
+
+    public async Task<PagedResult<UserProfileSnapshotResult>> GetUserProfileHistoryAsync(int userId, int page,
+        int pageSize, CancellationToken ct)
+    {
+        var history = await _collection.Find(x => x.UserId == userId)
+            .SortByDescending(x => x.OccurredAt)
+            .ThenByDescending(x => x.Version)
+            .Skip((page - 1) * pageSize)
+            .Limit(pageSize)
+            .ToListAsync(ct);
+        
+        var profileList = history.Select(x => ToResult(x)).ToList();
+        var totalCount = await _collection.CountDocumentsAsync(x => x.UserId == userId,cancellationToken:ct);
+
+        return new PagedResult<UserProfileSnapshotResult>
         {
-            UserId = userId,
-            Version = doc.Version,
-            OccurredAt =  new DateTimeOffset(DateTime.SpecifyKind(doc.OccurredAt, DateTimeKind.Utc)),
-            Name = doc.Snapshot.Name,
-            Email = doc.Snapshot.Email
+            Items = profileList,
+            TotalCount = totalCount
         };
-        return userProfile;
+    }
+
+    private UserProfileSnapshotResult ToResult(UserProfileHistory userProfile)
+    {
+        return new UserProfileSnapshotResult
+        {
+            UserId = userProfile.UserId,
+            Version = userProfile.Version,
+            OccurredAt = userProfile.OccurredAt,
+            Name = userProfile.Snapshot.Name,
+            Email = userProfile.Snapshot.Email
+        };
     }
 }

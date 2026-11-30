@@ -1,4 +1,6 @@
+using AuditService.Application.Interfaces.Cache;
 using AuditService.Application.Interfaces.Repositories;
+using AuditService.Infrastructure.Cache;
 using AuditService.Infrastructure.Messaging;
 using AuditService.Infrastructure.Persistence;
 using AuditService.Infrastructure.Repositories;
@@ -42,7 +44,7 @@ public static class DependencyInjection
             sp.GetRequiredService<IMongoClient>()
                 .GetDatabase(sp.GetRequiredService<IOptions<MongoSettings>>().Value.DatabaseName));
         services.AddSingleton<IUserProfileHistoryRepository, MongoUserProfileHistoryRepository>();
-        
+        services.AddSingleton<IUserProfileCache, RedisUserProfileCache>();
         
         return services;
     }
