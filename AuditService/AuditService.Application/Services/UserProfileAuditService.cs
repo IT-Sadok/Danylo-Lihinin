@@ -45,7 +45,7 @@ public class UserProfileAuditService : IUserProfileAuditService
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogWarning(ex, "Cache read failed for user {UserId}}", userId);
+            _logger.LogWarning(ex, "Cache read failed for user {UserId}", userId);
         }
 
         var snapshot = await _repository.GetUserProfileSnapshotAsync(userId, DateTimeOffset.UtcNow, ct);
@@ -56,12 +56,14 @@ public class UserProfileAuditService : IUserProfileAuditService
             {
                 await _cache.SetProfileAsync(userId, snapshot, ct);
             }
-
-            await _cache.SetEmptyAsync(userId, ct);
+            else
+            {
+                await _cache.SetEmptyAsync(userId, ct);
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogWarning(ex, "Cache write failed for user {UserId}}", userId);
+            _logger.LogWarning(ex, "Cache write failed for user {UserId}", userId);
         }
         return snapshot;
     }
