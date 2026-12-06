@@ -1,5 +1,6 @@
 using System.Text.Json;
 using AuditService.Application.Events;
+using AuditService.Application.Interfaces.Cache;
 using AuditService.Application.Interfaces.Repositories;
 using AuditService.Infrastructure.Settings;
 using Microsoft.Extensions.Hosting;
@@ -15,13 +16,15 @@ public class ProfileEventsConsumer : BackgroundService
     private readonly IUserProfileHistoryRepository _repository;
     private readonly ILogger<ProfileEventsConsumer> _logger;
     private readonly RabbitMqSettings _settings;
+    private readonly IUserProfileCache _cache;
 
     public ProfileEventsConsumer(IUserProfileHistoryRepository userProfileHistoryRepository,
-        ILogger<ProfileEventsConsumer> logger, IOptions<RabbitMqSettings> rabbitMqSettings)
+        ILogger<ProfileEventsConsumer> logger, IOptions<RabbitMqSettings> rabbitMqSettings, IUserProfileCache userProfileCache)
     {
         _repository = userProfileHistoryRepository;
         _logger = logger;
         _settings = rabbitMqSettings.Value;
+        _cache = userProfileCache;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -60,6 +63,14 @@ public class ProfileEventsConsumer : BackgroundService
             }
 
             var added = await _repository.TryAddUserProfileAsync(userEvent, stoppingToken);
+            try
+            {
+                await _cache.RemoveAsync(userEvent.UserId, stoppingToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(ex, "Cache invalidation failed for user {UserId}", userEvent.UserId);
+            }
             _logger.LogInformation("Event {EventId} {Result}", userEvent.EventId, added ? "stored" : "duplicate");
             await channel.BasicAckAsync(ea.DeliveryTag, false, stoppingToken);
         }
