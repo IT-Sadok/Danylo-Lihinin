@@ -98,5 +98,91 @@ public class MongoUserProfileHistoryRepositoryTests : IAsyncLifetime
         first.ShouldBeTrue();
         second.ShouldBeFalse();
     }
+    [Fact]
+    public async Task GetUserProfileHistory_FirstPage_ReturnsNewestFirst()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await SeedAsync();
 
+        var page = await _repository.GetUserProfileHistoryAsync(2, page: 1, pageSize: 2, ct);
+
+        page.Items.Select(i => i.Version).ShouldBe([3, 2]);
+    }
+    [Fact]
+    public async Task GetUserProfileHistory_LastPartialPage_ReturnsRemainingItems()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await SeedAsync();
+
+        var page = await _repository.GetUserProfileHistoryAsync(2, page: 2, pageSize: 2, ct);
+
+        page.Items.Select(i => i.Version).ShouldBe([1]);
+    }
+    [Fact]
+    public async Task GetUserProfileHistory_PageBeyondRange_ReturnsEmptyItemsButFullTotalCount()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await SeedAsync();
+
+        var page = await _repository.GetUserProfileHistoryAsync(2, page: 10, pageSize: 2, ct);
+
+        page.Items.ShouldBeEmpty();
+        page.TotalCount.ShouldBe(3);
+    }
+    [Fact]
+    public async Task GetUserProfileHistory_TotalCountDoesNotDependOnPageSize()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await SeedAsync();
+
+        var small = await _repository.GetUserProfileHistoryAsync(2, 1, 1, ct);
+        var large = await _repository.GetUserProfileHistoryAsync(2, 1, 100, ct);
+
+        small.TotalCount.ShouldBe(3);
+        large.TotalCount.ShouldBe(3);
+        small.Items.Count.ShouldBe(1);
+        large.Items.Count.ShouldBe(3);
+    }
+    [Fact]
+    public async Task GetUserProfileHistory_UserWithoutRecords_ReturnsEmptyAndZero()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await SeedAsync();
+
+        var page = await _repository.GetUserProfileHistoryAsync(999, 1, 20, ct);
+
+        page.Items.ShouldBeEmpty();
+        page.TotalCount.ShouldBe(0);
+    }
+    [Fact]
+    public async Task GetUserProfileHistory_DoesNotReturnOtherUsersRecords()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await SeedAsync();
+        await AddForUserAsync(99, version: 1);
+
+        var page = await _repository.GetUserProfileHistoryAsync(2, 1, 100, ct);
+
+        page.TotalCount.ShouldBe(3);
+        page.Items.ShouldAllBe(i => i.UserId == 2);
+    }
+    [Fact]
+    public async Task GetUserProfileHistory_EqualOccurredAt_OrdersByVersionDescending()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var at = new DateTime(2026, 11, 10, 9, 0, 0, DateTimeKind.Utc);
+        await AddForUserAsync(7, version: 1, occurredAt: at);
+        await AddForUserAsync(7, version: 2, occurredAt: at);
+
+        var page = await _repository.GetUserProfileHistoryAsync(7, 1, 10, ct);
+
+        page.Items.Select(i => i.Version).ShouldBe([2, 1]);
+    }
+    private async Task AddForUserAsync(int userId, int version, DateTime? occurredAt = null)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var at = occurredAt ?? T1;
+
+        await _repository.TryAddUserProfileAsync(Event(userId, version, at, $"User{userId}"), ct);
+    }
 }

@@ -3,7 +3,6 @@ using AuditService.Application.Interfaces.Cache;
 using AuditService.Application.Models;
 using AuditService.Infrastructure.Settings;
 using Microsoft.Extensions.Caching.Distributed;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
